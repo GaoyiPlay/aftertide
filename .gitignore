@@ -1,0 +1,27 @@
+# Godot editor and import caches
+/.godot/
+/.import/
+
+# Local exports and build output
+/build/
+/builds/
+/exports/
+/android/build/
+*.apk
+*.aab
+*.apks
+*.idsig
+
+# Local signing keys and credentials
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+.env
+.env.*
+!.env.example
+
+# System files
+.DS_Store
+Thumbs.db
