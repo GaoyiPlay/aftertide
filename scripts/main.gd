@@ -2,6 +2,7 @@ extends Node3D
 
 const Course = preload("res://scripts/course.gd")
 const Car = preload("res://scripts/vehicle.gd")
+const DriveCamera = preload("res://scripts/drive_camera.gd")
 const Interface = preload("res://scripts/interface.gd")
 const Trails = preload("res://scripts/trails.gd")
 const STAGES := [
@@ -16,7 +17,7 @@ const STAGES := [
 ]
 const SAVE_PATH := "user://aftertide.cfg"
 var course := Course.new()
-var camera := Camera3D.new()
+var camera := DriveCamera.new()
 var dome := MeshInstance3D.new()
 var ui := Interface.new()
 var fx := Trails.new()
@@ -369,6 +370,9 @@ func _film_finished(animation_name: StringName) -> void:
 			result_detail = "林澈在第七码头等你发车。"
 			_save()
 	camera_shake = 0.0
+	if mode == "play":
+		player.pose(course,0.0)
+		_follow(0.0,true)
 
 func _update_film(delta: float) -> void:
 	var t := film_clock
@@ -616,6 +620,7 @@ func _pursuit(delta: float, control: Array) -> void:
 
 func _reset_checkpoint(message: String) -> void:
 	fx.clear()
+	camera_shake = 0.0
 	integrity = 100.0
 	player.reset(stage_start,1.15,17.0)
 	player.nitro = 0.89
@@ -624,7 +629,7 @@ func _reset_checkpoint(message: String) -> void:
 	friend.pose(course,0.2)
 	_enter_stage(stage)
 	_show_toast(message)
-	_follow(1.0)
+	_follow(0.0,true)
 
 func _begin_race() -> void:
 	_configure_vehicles()
@@ -637,6 +642,7 @@ func _begin_race() -> void:
 	race_clock = 0
 	race_start_count = 3.15
 	threat_level = 0.0
+	camera_shake = 0.0
 	player.nitro = 0.85
 	player.reset(course.marks[21]+10.0,1.65)
 	friend.reset(player.distance-1.25,-1.85)
@@ -644,7 +650,7 @@ func _begin_race() -> void:
 	player.pose(course,0.2)
 	friend.pose(course,0.2)
 	_race_objective()
-	_follow(1.0)
+	_follow(0.0,true)
 
 func _race_objective() -> void:
 	objective_title = "港区冲刺"
@@ -692,7 +698,7 @@ func _drive_race(delta: float, control: Array) -> void:
 	result_subtitle = "%s　·　%.2f 秒" % ["第 1 名" if victory else "第 2 名",race_clock]
 	result_detail = "个人最佳 %.2f 秒%s" % [best_seconds,"　·　新纪录" if is_best else ""]
 	_save()
-	_follow(1.0)
+	_follow(0.0,true)
 
 func _shot(eye: Vector3, target: Vector3, fov: float, weight: float) -> void:
 	if eye.distance_squared_to(target) < 0.018:
@@ -702,18 +708,9 @@ func _shot(eye: Vector3, target: Vector3, fov: float, weight: float) -> void:
 	camera.fov = lerpf(camera.fov,fov,weight)
 	dome.global_position = camera.global_position
 
-func _follow(weight: float) -> void:
-	var p: Vector3 = player.position
-	var speed: float = player.speed
-	var fwd: Vector3 = course.forward(player.distance)
-	var side: Vector3 = course.right(player.distance)
-	var look_dir := Vector3(fwd.x,0.0,fwd.z).normalized()
-	var behind := 6.95+speed*0.036
-	var eye := p-look_dir*behind+Vector3.UP*(2.47+speed*0.026)
-	eye += side*(-player.slip*0.28 + sin(elapsed*37.0)*camera_shake*0.19)
-	eye.y = maxf(eye.y,course.center(player.distance-behind).y+1.9)
-	var look := p + look_dir*(5.6+speed*0.072)+Vector3.UP*0.72
-	_shot(eye,look,62.5+speed*0.15+(7.5 if player.boosting else 0.0),weight)
+func _follow(delta: float, snap: bool = false) -> void:
+	camera.follow(player,delta,camera_shake,snap)
+	dome.global_position = camera.global_position
 
 func _orbit(weight: float) -> void:
 	var p: Vector3 = player.position
@@ -751,7 +748,7 @@ func _physics_process(delta: float) -> void:
 					impact_previous = player.barrier_hit > 0
 					fx.during_drive(player,delta)
 					course.pulse_gate(stage+(goals.size() if mode == "race" else 0),elapsed)
-					_follow(1.0-exp(-delta*7.8))
+					_follow(delta)
 			"film":
 				_update_film(delta)
 			"menu","garage":

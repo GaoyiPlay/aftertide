@@ -6,7 +6,7 @@ Godot 4.7.2 的原创 3D 横屏公路竞速序章。周岑和林澈从旧城出�
 
 ## 运行
 
-- Android 使用随项目交付的调试签名 APK，适用 Android 7.0 及以上的 ARM64 手机。本版可覆盖安装 v0.1.1 物理版并沿用存档，也可与最初版同时安装。
+- Android 使用随项目交付的调试签名 APK，适用 Android 7.0 及以上的 ARM64 手机。本版可覆盖安装 v0.1.1 或 v0.1.2 物理版并沿用存档，也可与最初版同时安装。
 - Godot 4.7.2 打开 project.godot，等待导入完毕后按 F5 运行项目。项目内含 Android 导出预设。
 - 手机建议横屏。渐变透明圆形按键按安全区域适配。左手负责转向，两枚方向键之间可滑动，到中间会回到中立。右手可同时按油门、漂移或氮气。
 - 桌面使用 W 或上方向键加速，A、D 或左右方向键转向，S 或下方向键刹车，空格漂移，Shift 氮气。Esc 暂停，R 重置当前检查点。
@@ -20,6 +20,7 @@ Godot 4.7.2 的原创 3D 横屏公路竞速序章。周岑和林澈从旧城出�
 | 模板四轮刚体、五车参数、轮胎抓地、悬架、制动与氮气 | scenes/template_ride.tscn、scripts/template_ride.gd |
 | 车身模型、过场与物理驾驶交接 | scripts/vehicle.gd |
 | 横屏触控、车库、字幕、驾驶仪表与结果页 | scripts/interface.gd |
+| 随车身方向、贴近车尾的追尾镜头 | scripts/drive_camera.gd |
 | 漂移胎烟和轮迹、氮气尾流、碰撞火花 | scripts/trails.gd |
 | 模型和字体署名 | licenses/ASSET_CREDITS.md |
 
