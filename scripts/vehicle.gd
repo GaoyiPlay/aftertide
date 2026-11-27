@@ -38,6 +38,8 @@ var rig: Ride
 var driving := false
 var off_course := false
 var recovery_time := 0.0
+var reversing := false
+var drift_active := false
 
 func configure(vehicle_index: int, detailed: bool = false) -> void:
 	slot = vehicle_index
@@ -92,6 +94,11 @@ func configure(vehicle_index: int, detailed: bool = false) -> void:
 
 func reset(at: float, lateral: float = 0.0, initial_speed: float = 0.0) -> void:
 	end_driving()
+	if is_instance_valid(rig):
+		rig.queue_free()
+		rig = null
+	reversing = false
+	drift_active = false
 	off_course = false
 	recovery_time = 0.0
 	distance = at
@@ -109,11 +116,11 @@ func _start_driving(course) -> void:
 	if rig == null:
 		rig = RIDE_SCENE.instantiate() as Ride
 		rig.top_level = true
-		add_child(rig)
 		var hubs: Array[Vector3] = []
 		for hub in wheel_origins:
 			hubs.append(hub * 100.0)
 		rig.configure(DATA[slot][3],slot == 0,hubs)
+		add_child(rig)
 	var direction: Vector3 = course.forward(distance)
 	var spawn := Transform3D(Basis.looking_at(direction,Vector3.UP,true),course.point(distance,offset,Ride.SPAWN_CLEARANCE))
 	rig.start_at(spawn,direction*speed,nitro)
@@ -151,6 +158,8 @@ func drive(course, gas: float, brake: float, input_turn: float, handbrake: bool,
 	nitro = rig.nitro
 	steering = rig.steering
 	boosting = rig.boosting
+	reversing = rig.reversing
+	drift_active = rig.drift_active
 	braking = rig.brake_lights
 	drift_amount = rig.drift_amount
 	barrier_hit = rig.barrier_hit

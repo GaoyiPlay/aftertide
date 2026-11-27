@@ -368,7 +368,8 @@ func _driving() -> void:
 	var speed_anchor := Vector2(mid,bottom-39)
 	_hud_text("%03d" % roundi(speed*3.6),speed_anchor,68,PAPER,LATIN)
 	var gear := clampi(floori(speed/9.4)+1,1,6)
-	_hud_text("km/h  ·  %d 挡" % gear,speed_anchor+Vector2(0,20),16,Color("#d7e4e8"))
+	var gear_label := "R" if car.reversing else "%d 挡" % gear
+	_hud_text("km/h  ·  "+gear_label,speed_anchor+Vector2(0,20),16,Color("#d7e4e8"))
 	_bar(Rect2(mid-105,bottom-6,210,4),car.nitro,accent if car.boosting else TEAL)
 	if game.threat_level > 0.0:
 		_hud_text("车况 %d%%" % roundi(game.integrity),speed_anchor-Vector2(0,80),15,CORAL)

@@ -619,6 +619,8 @@ func _pursuit(delta: float, control: Array) -> void:
 	police.siren(elapsed)
 
 func _reset_checkpoint(message: String) -> void:
+	ui.release_all()
+	paused = false
 	fx.clear()
 	camera_shake = 0.0
 	integrity = 100.0
@@ -779,18 +781,16 @@ func _test_controls() -> Array:
 	elif stage == 0:
 		target_speed = 23.0
 	elif stage == 1 and not pass_ready:
-		target_speed = 21.0
-		var curve_direction := -signf(course.turn_rate(player.distance+7.0))
-		if curve_direction != 0.0:
-			target_lane = curve_direction*3.7
-			drift = player.speed > 13.0
+		target_speed = 14.0
+		drift = player.speed>11.0 and fmod(stage_clock,4.2)>0.32 and fmod(stage_clock,4.2)<1.48
 	elif stage == 2 and not pass_ready:
 		boost = player.speed > 14.0
 	elif stage in [4,5,6] and not pass_ready and pursuit_elapsed >= 0.0:
 		match stage:
 			4:
-				target_lane = clampf(threat_start_offset-threat_side*3.2,-4.1,4.1)
-				drift = true
+				target_speed = 18.0
+				target_lane = clampf(threat_start_offset-threat_side*3.0,-3.8,3.8)
+				drift = pursuit_elapsed<0.82
 			5:
 				boost = true
 			6:
@@ -803,6 +803,14 @@ func _test_controls() -> Array:
 	var turn := clampf(error*(3.8+speed_mps*0.085)+yaw_rate*0.24,-1.0,1.0)
 	var throttle := clampf((target_speed-speed_mps)*0.14+0.44,0.0,1.0)
 	var brake := clampf((speed_mps-target_speed-1.9)*0.12,0.0,1.0)
+	if drift and stage == 1 and mode == "play":
+		turn = player.rig.drift_direction if player.drift_active else (-1.0 if player.offset>0.0 else 1.0)
+		throttle = 0.0
+		brake = 0.0
+	if drift and stage == 4 and mode == "play":
+		turn = -threat_side
+		throttle = 0.0
+		brake = 0.0
 	if boost:
 		throttle = 1.0
 		brake = 0.0
