@@ -25,7 +25,7 @@ var braking := false
 var barrier_hit := 0.0
 var engine_limit := 100.0
 var body: Node3D
-var trim := Node3D.new()
+var trim: Node3D
 var wheels: Array[Node3D] = []
 var wheel_origins: Array[Vector3] = []
 var rear_lights: Array[StandardMaterial3D] = []
@@ -40,12 +40,14 @@ var off_course := false
 var recovery_time := 0.0
 var reversing := false
 var drift_active := false
+var drift_angle := 0.0
 
 func configure(vehicle_index: int, detailed: bool = false) -> void:
 	slot = vehicle_index
 	var model: String = "patrol" if slot == 5 else DATA[slot][1]
 	var packed: PackedScene = load("res://assets/%s.glb" % model)
 	body = packed.instantiate() as Node3D
+	trim = Node3D.new()
 	add_child(trim)
 	trim.add_child(body)
 	body.scale = Vector3.ONE * 100.0
@@ -155,28 +157,54 @@ func drive(course, gas: float, brake: float, input_turn: float, handbrake: bool,
 	if absf(offset) > 3.3 and distance > course.marks[4] and distance < course.marks[21] and chassis.origin.y-track_center.y < 1.08:
 		var tangent: Vector3 = course.forward(distance)
 		rig.resolve_rail(side*signf(offset),absf(offset),course.GUARDRAIL_EDGE,velocity.dot(tangent)*tangent.y,delta)
-	nitro = rig.nitro
-	steering = rig.steering
-	boosting = rig.boosting
-	reversing = rig.reversing
-	drift_active = rig.drift_active
-	braking = rig.brake_lights
-	drift_amount = rig.drift_amount
-	barrier_hit = rig.barrier_hit
-	slip = clampf(velocity.dot(side),-7.0,7.0)
 	var nose := chassis.basis.z
 	angle = angle_difference(course.heading(distance),atan2(-nose.x,-nose.z))
 	var overturned := chassis.basis.y.dot(Vector3.UP) < 0.42
 	recovery_time = recovery_time + delta if overturned else 0.0
 	off_course = absf(offset) > course.WIDTH+7.5 or chassis.origin.y < track_center.y-2.0 or recovery_time > 0.75
-	global_transform = chassis.rotated_local(Vector3.UP,PI)
-	wheel_roll = fposmod(wheel_roll + rig.forward_speed * delta / 0.34,TAU)
+	_sync_physics(delta)
+
+# Free driving has no route, gates, rail projection, or tutorial dependency.
+func spawn_free(spawn: Transform3D, velocity: Vector3 = Vector3.ZERO) -> void:
+	reset(0.0)
+	if rig == null:
+		rig = RIDE_SCENE.instantiate() as Ride
+		rig.top_level = true
+		var hubs: Array[Vector3] = []
+		for hub in wheel_origins:
+			hubs.append(hub*100.0)
+		rig.configure(DATA[slot][3],slot == 0,hubs)
+		add_child(rig)
+	# Public spawn faces local -Z like a normal Godot actor; physics template faces +Z.
+	rig.start_at(spawn.rotated_local(Vector3.UP,PI),velocity,nitro)
+	rig.collision_mask = Ride.ROAD_MASK | Ride.BARRIER_MASK
+	driving = true
+	_sync_physics(0.0)
+
+func drive_free(control: Array, delta: float) -> void:
+	if not driving:
+		return
+	rig.simulate(control[0],control[1],control[2],control[3],control[4],float(DATA[slot][4]),false,delta)
+	_sync_physics(delta)
+
+func _sync_physics(_delta: float) -> void:
+	nitro = rig.nitro
+	steering = rig.steering
+	boosting = rig.boosting
+	reversing = rig.reversing
+	drift_active = rig.drift_active
+	drift_angle = rig.drift_angle
+	braking = rig.brake_lights
+	drift_amount = rig.drift_amount
+	barrier_hit = rig.barrier_hit
+	speed = Vector2(rig.linear_velocity.x,rig.linear_velocity.z).length()
+	global_transform = rig.global_transform.rotated_local(Vector3.UP,PI)
 	for i in wheels.size():
 		var wheel := wheels[i]
-		var front := rig.road_wheels[i].use_as_steering
-		wheel.position = wheel_origins[i]
-		wheel.position.y = rig.road_wheels[i].position.y * 0.01
-		wheel.rotation = Vector3(wheel_roll,-steering if front else 0.0,0.0)
+		var physical := rig.road_wheels[i]
+		# Both meshes use the same world axle, steering angle and suspension travel.
+		# Preserve the model scale (the imported meshes use centimetres).
+		wheel.global_transform = Transform3D(physical.global_basis*Basis.from_scale(Vector3(100.0,100.0,-100.0)),physical.global_position)
 	for mat in rear_lights:
 		mat.emission_energy_multiplier = 1.63 if braking else 0.23
 
@@ -191,7 +219,7 @@ func pose(course, delta: float, yaw: float = 0.0, roll: float = 0.0, height: flo
 		var wheel := wheels[i]
 		var front := wheel_origins[i].z > 0
 		wheel.position = wheel_origins[i]
-		wheel.rotation = Vector3(wheel_roll, -steering if front else 0.0, 0.0)
+		wheel.rotation = Vector3(wheel_roll, steering if front else 0.0, 0.0)
 	for mat in rear_lights:
 		mat.emission_energy_multiplier = 1.63 if braking else 0.23
 

@@ -2,12 +2,9 @@ extends Node3D
 
 const Course = preload("res://scripts/course.gd")
 const Car = preload("res://scripts/vehicle.gd")
-const DriveCamera = preload("res://scripts/drive_camera.gd")
-const Interface = preload("res://scripts/interface.gd")
-const Trails = preload("res://scripts/trails.gd")
 const STAGES := [
 	["转向 · 旧城匝道","按住油门，接近弯道后松一下油门，再顺弯转向。","沿道路通过信标，留出空间让车身回正。"],
-	["漂移 · 连续弯","先转向，再同时按住漂移键，感受车尾向外滑。","保持约一秒，出弯松开漂移键并回正。"],
+	["漂移 · 连续弯","松油门、按方向并拉手刹，感受车尾向外滑。","用补油维持侧滑，出弯松手刹并反打回正。"],
 	["氮气 · 高速直道","保持油门，车身回正后按住氮气。","持续喷射约一秒。漂移和正常驾驶都能恢复氮气。"],
 	["前往北脊","沿标线驶入山路，过弯前减速。","林澈在前方等你。"],
 	["追击 · 漂移闪避","追击车并线时，朝空车道转向并按住漂移。","等到侧撞预警再行动，同时观察警车所在的一侧。"],
@@ -17,10 +14,11 @@ const STAGES := [
 ]
 const SAVE_PATH := "user://aftertide.cfg"
 var course := Course.new()
-var camera := DriveCamera.new()
+var platform
+var camera
 var dome := MeshInstance3D.new()
-var ui := Interface.new()
-var fx := Trails.new()
+var ui
+var fx
 var animator := AnimationPlayer.new()
 var player
 var friend
@@ -90,17 +88,13 @@ func _ready() -> void:
 		course.gate(goals[i],["TURN","SLIP","BOOST","RIDGE","DODGE","GAP","CLEAR","PIER 07"][i])
 	for i in race_goals.size():
 		course.gate(race_goals[i],"PIER / %02d" % (i+1))
-	add_child(fx)
-	camera.near = 0.14
-	camera.far = 1140.0
-	camera.fov = 65
-	add_child(camera)
-	camera.make_current()
+	platform = preload("res://scenes/player_platform.tscn").instantiate()
+	platform.externally_driven = true
+	add_child(platform)
+	camera = platform.camera
+	ui = platform.ui
+	fx = platform.fx
 	_build_sky()
-	var canvas := CanvasLayer.new()
-	add_child(canvas)
-	canvas.add_child(ui)
-	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.game = self
 	ui.command.connect(_command)
 	add_child(animator)
@@ -184,12 +178,13 @@ func _spawn(slot: int, detailed: bool) -> Node3D:
 	return car
 
 func _configure_vehicles() -> void:
-	for actor in [player,friend,police]:
+	for actor in [friend,police]:
 		if is_instance_valid(actor):
 			actor.end_driving()
 			actor.hide()
 			actor.queue_free()
-	player = _spawn(selected,true)
+	platform.set_vehicle(selected)
+	player = platform.player
 	friend = _spawn(2 if selected != 2 else 3,false)
 	police = _spawn(5,false)
 	friend.hide()
@@ -216,6 +211,9 @@ func _command(id: String) -> void:
 	match id:
 		"start":
 			_begin_tutorial()
+		"test_map":
+			get_tree().set_meta("aftertide_vehicle",selected)
+			get_tree().change_scene_to_file("res://scenes/test_map.tscn")
 		"garage":
 			mode = "garage"
 		"back":
@@ -270,16 +268,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if mode == "garage":
 				_command("vehicle_%d" % posmod(selected+(-1 if event.physical_keycode == KEY_LEFT else 1),Car.DATA.size()))
 
-func _key(code: Key) -> bool:
-	return Input.is_physical_key_pressed(code)
-
 func _input_status() -> Array:
-	var gas := 1.0 if ui.active("gas") or _key(KEY_W) or _key(KEY_UP) else 0.0
-	var brake := 1.0 if ui.active("brake") or _key(KEY_S) or _key(KEY_DOWN) else 0.0
-	var left := ui.active("left") or _key(KEY_A) or _key(KEY_LEFT)
-	var right := ui.active("right") or _key(KEY_D) or _key(KEY_RIGHT)
-	var turn := float(right) - float(left)
-	return [gas,brake,turn,ui.active("drift") or _key(KEY_SPACE),ui.active("nitro") or _key(KEY_SHIFT)]
+	return platform.collect_controls()
 
 func _begin_tutorial() -> void:
 	_configure_vehicles()
@@ -755,6 +745,7 @@ func _physics_process(delta: float) -> void:
 				_update_film(delta)
 			"menu","garage":
 				_orbit(1.0-exp(-delta*5.0))
+	platform.update_speed_effect(delta,mode in ["play","race"] and not paused)
 	_sound_update(delta)
 	if flow_test:
 		_test_progress()

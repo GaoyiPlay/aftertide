@@ -12,6 +12,9 @@ var drift_elapsed := 0.0
 var drift_was_active := false
 var entry_kick := 0.0
 var impact_time := 0.0
+var road_phase := 0.0
+var filtered_velocity := Vector3.ZERO
+var load_spring := Vector3.ZERO
 var obstruction := PhysicsShapeQueryParameters3D.new()
 
 func _ready() -> void:
@@ -29,7 +32,7 @@ func follow(car: Car, delta: float, impact: float, snap: bool = false) -> void:
 	flat_nose = flat_nose.normalized()
 	var velocity: Vector3 = car.rig.linear_velocity if car.driving else Vector3.ZERO
 	var slip: float = car.rig.lateral_speed if car.driving else 0.0
-	var active := car.drift_active and car.speed>7.0
+	var active := car.drift_active and car.speed>2.5
 	var entering := active and not drift_was_active
 	if snap:
 		heading = flat_nose
@@ -39,6 +42,9 @@ func follow(car: Car, delta: float, impact: float, snap: bool = false) -> void:
 		drift_elapsed = 0.0
 		entry_kick = 0.0
 		impact_time = 0.0
+		road_phase = 0.0
+		filtered_velocity = velocity
+		load_spring = Vector3.ZERO
 	elif entering:
 		drift_elapsed = 0.0
 		entry_kick = 1.0
@@ -51,16 +57,18 @@ func follow(car: Car, delta: float, impact: float, snap: bool = false) -> void:
 	if active:
 		var travel := Vector3(velocity.x,0.0,velocity.z)
 		if travel.length_squared()>25.0:
-			follow_direction = flat_nose.slerp(travel.normalized(),0.84).normalized()
-		response = 0.0 if drift_elapsed<0.32 else 1.85
+			var travel_direction := travel.normalized()
+			var slip_yaw := travel_direction.signed_angle_to(flat_nose,Vector3.UP)
+			follow_direction = travel_direction.rotated(Vector3.UP,slip_yaw*0.16)
+		response = 0.0 if drift_elapsed<0.25 else lerpf(1.5,2.4,smoothstep(0.3,1.8,absf(car.drift_angle)))
 	elif drift_blend>0.03:
 		response = 2.6
 	var angle := heading.signed_angle_to(follow_direction,Vector3.UP)
 	var yaw_step := angle*(1.0-exp(-response*delta))
 	heading = heading.rotated(Vector3.UP,yaw_step).normalized()
 	var heading_error := heading.signed_angle_to(flat_nose,Vector3.UP)
-	var max_error := deg_to_rad(69.0 if active or drift_blend>0.03 else 22.0)
-	if absf(heading_error)>max_error:
+	var max_error := deg_to_rad(24.0)
+	if not active and drift_blend<0.003 and absf(heading_error)>max_error:
 		heading = flat_nose.rotated(Vector3.UP,-signf(heading_error)*max_error)
 
 	var target_focus := maxf(0.74,car.drift_amount) if active else 0.0
@@ -80,7 +88,17 @@ func follow(car: Car, delta: float, impact: float, snap: bool = false) -> void:
 	# A short shoulder nudge on entry conveys load transfer without continual vibration.
 	var nudge := entry_kick*0.045
 	var hit := sin(impact_time*29.0)*impact*0.04
-	var eye := chassis.origin-heading*back+side*(lateral_offset+nudge+hit)
+	# Tiny distance-driven suspension pulses and acceleration load, independent of drift.
+	# Amplitude stays centimetric. No constant screen-space drift shake.
+	road_phase += car.speed*delta
+	var road_amplitude := lerpf(0.003,0.020,smoothstep(14.0,52.0,car.speed))
+	var road_pulse := (sin(road_phase*2.3)*0.65+sin(road_phase*5.7)*0.35)*road_amplitude
+	var acceleration := (velocity-filtered_velocity)/maxf(delta,0.001) if not snap else Vector3.ZERO
+	filtered_velocity = velocity
+	var load_target := -acceleration.limit_length(12.0)*0.006
+	load_spring = load_spring.lerp(load_target,1.0-exp(-delta*12.0))
+	var eye := chassis.origin-heading*back+side*(lateral_offset+nudge+hit+road_pulse*0.30)+load_spring
+	eye.y += road_pulse
 	eye.y += height-pitch*back*0.56-entry_kick*0.042
 	var pivot := chassis.origin+Vector3.UP*1.17
 	var clear_fraction := _sweep(pivot,eye)

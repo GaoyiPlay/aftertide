@@ -77,6 +77,8 @@ func _pointer(index: int, location: Vector2, down: bool) -> void:
 	for item in clickable:
 		if _hit_test(item,location):
 			var id: String = item.id
+			# A command may replace this scene immediately. Consume the event first.
+			get_viewport().set_input_as_handled()
 			if item.hold:
 				pressed[index] = id
 				pulse[id] = 0.20
@@ -84,7 +86,6 @@ func _pointer(index: int, location: Vector2, down: bool) -> void:
 					steering_fingers[index] = true
 			else:
 				command.emit(id)
-			get_viewport().set_input_as_handled()
 			return
 
 func _draw() -> void:
@@ -104,7 +105,7 @@ func _draw() -> void:
 			_garage()
 		"film":
 			_cinematic()
-		"play", "race":
+		"play", "race", "sandbox":
 			_driving()
 			if game.paused:
 				_paused()
@@ -181,6 +182,7 @@ func _menu() -> void:
 	else:
 		_button("race","港区冲刺",Rect2(x+142,row+70,135,49),false,false,"",true)
 		_text("通关序章后解锁",Vector2(x+289,row+102),13,MUTED)
+	_button("test_map","自由测试场",Rect2(x,row+131,277,43))
 	_fan_notice(Vector2(x,frame_size.y-gutter.y-9))
 	_text("BAYWATER",Vector2(frame_size.x-gutter.x-8,gutter.y+30),23,PAPER,LATIN,2)
 	_text("LOCAL TIME  /  18:42",Vector2(frame_size.x-gutter.x-8,gutter.y+52),12,MUTED,LATIN,2)
@@ -312,6 +314,13 @@ func _map(center: Vector2) -> void:
 	var radius := 57.0
 	draw_texture_rect(control_glass,Rect2(center-Vector2.ONE*radius,Vector2.ONE*radius*2.0),false)
 	draw_arc(center,radius-1.0,0,TAU,56,Color(PAPER,0.52),1.3,true)
+	if game.mode == "sandbox":
+		for r in [17.0,34.0,49.0]:
+			draw_arc(center,r,0,TAU,40,Color(TEAL,0.18),1.0,true)
+		var car_position: Vector3 = game.player.global_position
+		var dot := center + Vector2(car_position.x,car_position.z).limit_length(900.0)*0.052
+		draw_circle(dot,3.5,TEAL,true,-1.0,true)
+		return
 	var route = game.course
 	var car = game.player
 	var planar_nose: Vector3 = -car.global_basis.z
@@ -349,7 +358,8 @@ func _driving() -> void:
 	_scrim(Rect2(0,h-150,w,150),false,Color(DARK,0),Color(DARK,0.64))
 	var map_center := Vector2(gutter.x+58,top+60)
 	_map(map_center)
-	_hud_text(game.course.zone(car.distance),Vector2(map_center.x,top+141),15,Color("#d3e2e7"))
+	var zone_name: String = "自由测试场 · 2 km × 2 km" if game.mode == "sandbox" else game.course.zone(car.distance)
+	_hud_text(zone_name,Vector2(map_center.x,top+141),15,Color("#d3e2e7"))
 	_pedal("pause","",Vector2(right-33,top+33),33.0,PAPER)
 
 	var heading := Vector2(mid,top+30)
@@ -365,6 +375,11 @@ func _driving() -> void:
 		draw_style_box(toast_glass,content_box)
 		_hud_text(game.toast,toast_at,19,accent)
 
+	if game.mode == "sandbox":
+		_button("next_car","切换车辆",Rect2(right-157,top+83,151,40))
+		var slip_degrees := rad_to_deg(car.drift_angle)
+		_hud_text("侧滑 %+.0f°   连续旋转 %.0f°" % [slip_degrees,game.best_drift_rotation],Vector2(mid,top+118),17,TEAL)
+		_hud_text(car.DATA[car.slot][0],Vector2(map_center.x,top+167),13,PAPER,LATIN)
 	var speed_anchor := Vector2(mid,bottom-39)
 	_hud_text("%03d" % roundi(speed*3.6),speed_anchor,68,PAPER,LATIN)
 	var gear := clampi(floori(speed/9.4)+1,1,6)
